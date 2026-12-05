@@ -62,3 +62,19 @@ public sealed class DimensionOptions
     /// <summary>Procedimientos a ejecutar, en orden. Formato esquema.nombre (p. ej. dw.usp_Load_DimFuente).</summary>
     public List<string> Procedures { get; set; } = new();
 }
+
+/// <summary>Carga de tablas de hechos del DW mediante procedimientos almacenados (sección Facts).</summary>
+public sealed class FactOptions
+{
+    public const string SectionName = "Facts";
+
+    public bool Enabled { get; set; }
+
+    /// <summary>Si está vacía se reutiliza Staging:ConnectionString (misma BD analítica, usuario etl_writer).</summary>
+    public string ConnectionString { get; set; } = string.Empty;
+
+    public int CommandTimeoutSeconds { get; set; } = 120;
+
+    /// <summary>Procedimientos a ejecutar, en orden. Formato esquema.nombre (p. ej. dw.usp_Load_FactOpinion).</summary>
+    public List<string> Procedures { get; set; } = new();
+}

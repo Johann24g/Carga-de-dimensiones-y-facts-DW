@@ -1,6 +1,7 @@
 using Etl.Application;
 using Etl.Infrastructure.Dimensions;
 using Etl.Infrastructure.Extractors;
+using Etl.Infrastructure.Facts;
 using Etl.Infrastructure.Options;
 using Etl.Infrastructure.Staging;
 using Microsoft.Extensions.Configuration;
@@ -61,6 +62,16 @@ public static class DependencyInjection
             .Validate(o => o.CommandTimeoutSeconds > 0, "Dimensions:CommandTimeoutSeconds debe ser > 0.")
             .ValidateOnStart();
 
+        // Hechos del DW: se cargan después de las dimensiones, desde staging (misma BD analítica).
+        services.AddOptions<FactOptions>()
+            .Bind(config.GetSection(FactOptions.SectionName))
+            .Validate(o => !o.Enabled || o.Procedures.Count > 0,
+                "Facts:Procedures no puede estar vacío cuando Facts:Enabled = true.")
+            .Validate(o => o.Procedures.All(p => System.Text.RegularExpressions.Regex.IsMatch(p, @"^[A-Za-z_]\w*\.[A-Za-z_]\w*$")),
+                "Facts:Procedures solo acepta nombres con formato esquema.procedimiento.")
+            .Validate(o => o.CommandTimeoutSeconds > 0, "Facts:CommandTimeoutSeconds debe ser > 0.")
+            .ValidateOnStart();
+
         // ---- Fuentes (solo las habilitadas) ----
         var csv = config.GetSection(CsvOptions.SectionName).Get<CsvOptions>() ?? new CsvOptions();
         var db = config.GetSection(DatabaseOptions.SectionName).Get<DatabaseOptions>() ?? new DatabaseOptions();
@@ -101,6 +112,16 @@ public static class DependencyInjection
                 throw new InvalidOperationException(
                     "Dimensions:Enabled requiere Staging:Mode = Sql o una Dimensions:ConnectionString propia.");
             services.AddSingleton<IDimensionLoader, SqlDimensionLoader>();
+        }
+
+        // ---- Cargador de hechos (ADO.NET + procedimientos almacenados) ----
+        var facts = config.GetSection(FactOptions.SectionName).Get<FactOptions>() ?? new FactOptions();
+        if (facts.Enabled)
+        {
+            if (staging.Mode != "Sql" && string.IsNullOrWhiteSpace(facts.ConnectionString))
+                throw new InvalidOperationException(
+                    "Facts:Enabled requiere Staging:Mode = Sql o una Facts:ConnectionString propia.");
+            services.AddSingleton<IFactLoader, SqlFactLoader>();
         }
 
         // Orquestador con ciclo de vida "scoped": el Worker crea un scope por ciclo.
